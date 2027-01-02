@@ -16,7 +16,7 @@
         "title": "Clash",
         "width": 1080,
         "height": 720,
-        "minWidth": 800,
+        "minWidth": 390,
         "minHeight": 600,
         "resizable": true,
         "center": true,

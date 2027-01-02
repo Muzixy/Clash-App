@@ -2413,5 +2413,7 @@
   "前台服务通知用于显示 VPN 连接状态，建议保持开启": "The foreground notification shows VPN status; keeping it on is recommended",
   "已授权": "Granted",
   "未授权": "Not granted",
-  "配置导入使用系统文件选择器（SAF）；订阅配置页提供入口。": "Config import uses the system file picker (SAF); the entry is on the profiles page."
+  "配置导入使用系统文件选择器（SAF）；订阅配置页提供入口。": "Config import uses the system file picker (SAF); the entry is on the profiles page.",
+  "收起侧栏": "Collapse sidebar",
+  "展开侧栏": "Expand sidebar"
 }

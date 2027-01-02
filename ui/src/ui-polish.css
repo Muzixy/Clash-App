@@ -303,7 +303,18 @@ button, input, textarea, .app-select { font-size: var(--text-base); }
 .dashboard-node-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* --- shell: sidebar ------------------------------------------------------ */
-#app { grid-template-columns: 204px minmax(0, 1fr); }
+#app {
+  /* Desktop sidebar is 60% of its former 204px width; collapsed rail is
+     bleed + icon + bleed (8 + 8 + 18 + 8 + 8 = 50px) so icons never move. */
+  --sidebar-width: 122px;
+  --sidebar-rail-width: 51px;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  transition: grid-template-columns 200ms cubic-bezier(.22, 1, .36, 1) 0ms;
+}
+#app:has(.sidebar.is-collapsed) {
+  --sidebar-width: var(--sidebar-rail-width);
+  transition-delay: 100ms;
+}
 .sidebar { padding: 16px 12px var(--workspace-gap); background: var(--bg); border-right: 1px solid var(--line); backdrop-filter: none; }
 .brand { padding: 2px 8px 18px; }
 .brand strong { font-size: var(--text-lg); }
@@ -644,12 +655,6 @@ html[data-theme="light"] :is(.dashboard-overview-head h2,.dashboard-runtime-head
 @media(max-width:1100px) {
   .topbar { padding: 0 18px; }
   .content { padding: 18px 18px 36px; }
-}
-@media(max-width:1000px) {
-  #app { grid-template-columns: 76px minmax(0,1fr); }
-  .sidebar { padding: 14px 10px var(--workspace-gap); }
-  .nav-item { min-height: 44px; justify-content: center; padding: 10px; }
-  .nav-item.active::before { left: -10px; }
 }
 @media(max-width:768px) {
   #app { display: flex; flex-direction: column; }
@@ -1191,4 +1196,81 @@ html[data-theme="light"] :is(.dashboard-overview-head h2,.dashboard-runtime-head
   }
   .topbar.topbar-page-connections > .topbar-main-row { flex: 0 1 auto; }
   .topbar.topbar-page-connections > .top-actions { flex: 1 1 auto; justify-content: flex-start; }
+}
+
+/* --- desktop sidebar: 60% width + collapse / expand icon rail ----------- */
+@media (min-width: 769px) {
+  .sidebar { padding: 14px 8px 16px; }
+  .sidebar-head { display: flex; align-items: center; margin: 0 0 6px; }
+  .sidebar-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 8px; border: 1px solid transparent; border-radius: var(--radius-tile); background: transparent; color: var(--muted); box-shadow: none; font-size: var(--text-sm); font-weight: 550; line-height: 1; }
+  .sidebar-toggle:hover, html[data-theme="light"] .sidebar-toggle:hover { background: var(--panel2); border-color: var(--line); color: var(--text); }
+  .sidebar-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sidebar-toggle-icon { display: grid; place-items: center; flex: none; width: 18px; height: 18px; }
+  .sidebar-toggle-label { flex: none; white-space: nowrap; }
+
+  .sidebar nav { gap: 2px; overflow-x: hidden; }
+  .sidebar .nav-item { justify-content: flex-start; padding: 9px 8px; gap: 6px; }
+  .sidebar .nav-item .nav-label { display: inline; flex: none; font-size: 13px; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; }
+  .sidebar .nav-item.active::before { left: -8px; }
+
+  .sidebar-footer { position: relative; justify-content: flex-start; gap: 7px; padding: 9px 8px; overflow: hidden; }
+  .sidebar .sidebar-footer > div:last-child { display: block; flex: 1 1 auto; min-width: 0; }
+  .sidebar-footer .core-dot { flex: none; }
+  .sidebar-footer strong, .sidebar-footer small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); line-height: 1.4; }
+  .sidebar .sidebar-update-notice { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; margin: 0; gap: 0; font-size: 0; }
+  .sidebar .sidebar-update-notice .update-notice-dot { box-shadow: none; }
+
+  /* In the rail the footer shrinks to the status dot, centered under the icons. */
+  .sidebar.is-collapsed .sidebar-footer { justify-content: center; height: 34px; padding: 8px; border: 0; background: transparent; box-shadow: none; }
+
+  /* Collapse hides text first, then the rail narrows; expand widens the rail
+     first and reveals text after, so labels are never squeezed mid-transition. */
+  .sidebar .nav-label,
+  .sidebar .sidebar-toggle-label,
+  .sidebar .sidebar-footer > div:last-child,
+  .sidebar .nav-group-title {
+    transition: opacity 120ms ease 200ms, visibility 0s linear 200ms;
+  }
+  .sidebar.is-collapsed .nav-label,
+  .sidebar.is-collapsed .sidebar-toggle-label,
+  .sidebar.is-collapsed .sidebar-footer > div:last-child,
+  .sidebar.is-collapsed .nav-group-title {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 80ms ease 0ms, visibility 0s linear 80ms;
+  }
+
+  /* Group titles stay in place (visibility) so rows keep their vertical rhythm. */
+  .sidebar .nav-group-title { white-space: nowrap; }
+  .sidebar.is-collapsed .nav-group-title { pointer-events: none; }
+
+  /* Numeric badges are replaced by a tiny dot on the icon corner when collapsed. */
+  .sidebar .nav-badge { flex: none; font-variant-numeric: tabular-nums; }
+  .sidebar.is-collapsed .nav-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 7px;
+    height: 7px;
+    min-width: 0;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
+    line-height: 0;
+    overflow: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app,
+  #app:has(.sidebar.is-collapsed),
+  .sidebar .nav-label,
+  .sidebar.is-collapsed .nav-label,
+  .sidebar .sidebar-toggle-label,
+  .sidebar.is-collapsed .sidebar-toggle-label,
+  .sidebar .sidebar-footer > div:last-child,
+  .sidebar.is-collapsed .sidebar-footer > div:last-child,
+  .sidebar .nav-group-title,
+  .sidebar.is-collapsed .nav-group-title {
+    transition: none;
+  }
 }

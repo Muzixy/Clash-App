@@ -2,7 +2,7 @@
 import { t } from '@/services/i18n'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
-import { RefreshCw } from 'lucide-vue-next'
+import { PanelLeftClose, PanelLeftOpen, RefreshCw } from 'lucide-vue-next'
 import NavIcon from '@/components/NavIcon.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import PreflightBanner from '@/components/PreflightBanner.vue'
@@ -52,6 +52,17 @@ const mobileTabPages = computed(() => mobileTabNames
   .filter((page): page is (typeof pages)[number] => Boolean(page)))
 const mobileMorePages = computed(() => visiblePages.value.filter(page => !mobileTabNames.includes(page.name)))
 const moreOpen = ref(false)
+// Desktop sidebar collapse state; the rail is always wider than 0 so the
+// button that expands it stays reachable. Mobile hides the sidebar entirely.
+const SIDEBAR_COLLAPSED_KEY = 'clash-sidebar-collapsed-v1'
+function readSidebarCollapsed() {
+  try { return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1' } catch { return false }
+}
+const sidebarCollapsed = ref(readSidebarCollapsed())
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? '1' : '0') } catch { /* Storage may be disabled. */ }
+}
 function onMoreKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') moreOpen.value = false
 }
@@ -249,16 +260,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside class="sidebar">
-    <nav>
+  <aside class="sidebar" :class="{ 'is-collapsed': sidebarCollapsed }">
+    <div class="sidebar-head">
+      <button type="button" class="sidebar-toggle" :title="t(sidebarCollapsed ? '展开侧栏' : '收起侧栏')" :aria-label="t(sidebarCollapsed ? '展开侧栏' : '收起侧栏')" :aria-expanded="!sidebarCollapsed" aria-controls="sidebar-nav" @click="toggleSidebar">
+        <span class="sidebar-toggle-icon" aria-hidden="true"><PanelLeftOpen v-if="sidebarCollapsed" :size="18" :stroke-width="1.8" /><PanelLeftClose v-else :size="18" :stroke-width="1.8" /></span>
+        <span class="sidebar-toggle-label">{{ t(sidebarCollapsed ? '展开侧栏' : '收起侧栏') }}</span>
+      </button>
+    </div>
+    <nav id="sidebar-nav">
       <a v-for="page in visiblePages" :key="page.name" :href="`#${page.name}`" class="nav-item" :class="{ active: current === page.name }" :title="t(page.label)" :aria-label="t(page.label)" :aria-current="current === page.name ? 'page' : undefined" @click="navigate(page.name, $event)">
         <span class="nav-icon" aria-hidden="true"><NavIcon :name="page.name" /></span><span class="nav-label">{{ t(page.label) }}</span>
       </a>
     </nav>
-    <div class="sidebar-footer">
+    <div class="sidebar-footer" :title="`${t(footer.state)} ${t(footer.version)}`">
       <div class="core-dot" :class="footer.className" />
       <div><strong>{{ t(footer.state) }}</strong><small>{{ t(footer.version) }}</small></div>
-      <span v-if="appUpdateAvailable" class="sidebar-update-notice" role="status"><span class="update-notice-dot" aria-hidden="true" />{{ t("有新版本") }}</span>
+      <span v-if="appUpdateAvailable" class="sidebar-update-notice" role="status" :title="t('有新版本')"><span class="update-notice-dot" aria-hidden="true" />{{ t("有新版本") }}</span>
     </div>
   </aside>
   <main class="main" :class="{ 'settings-page': current === 'settings' }">
