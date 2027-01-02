@@ -41,6 +41,7 @@ fn main() {
             updater::get_app_version,
             updater::check_app_update,
             updater::install_app_update,
+            updater::cancel_app_update,
             updater::get_update_progress,
             autostart::get_autostart_enabled,
             autostart::set_autostart_enabled,

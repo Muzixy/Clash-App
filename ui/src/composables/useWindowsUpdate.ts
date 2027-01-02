@@ -20,6 +20,8 @@ let lastResult: AppUpdateInfo | null = null
 let lastCheckAt = 0
 
 const percent = computed(() => (typeof progress.value.percent === 'number' ? progress.value.percent : -1))
+// 只有下载阶段能取消：一旦进入 installing（已拉起安装器/准备退出），取消不再生效。
+const canCancel = computed(() => installing.value && String(progress.value.stage || '') !== 'installing')
 const stageLabel = computed(() => ({
   downloading: '正在下载更新…',
   verifying: '正在校验更新包…',
@@ -68,7 +70,9 @@ export async function installNativeUpdate(): Promise<void> {
   progress.value = { stage: 'downloading', downloaded: 0, total: null, percent: 0 }
   startPolling()
   try {
-    await invokeWindowsUpdater<void>('install_app_update')
+    // Rust 侧返回 false 表示下载阶段被用户取消：复位进度，弹窗回到可重试状态。
+    const completed = await invokeWindowsUpdater<boolean>('install_app_update')
+    if (completed === false) progress.value = { stage: 'idle' }
   } catch (cause) {
     stopPolling()
     progress.value = { stage: 'idle' }
@@ -79,6 +83,12 @@ export async function installNativeUpdate(): Promise<void> {
   }
 }
 
+/** 请求取消正在进行的下载；实际中止由 Rust 侧完成，install 的 Promise 随后以 false 结束。 */
+export async function cancelNativeUpdate(): Promise<void> {
+  if (!installing.value) return
+  await invokeWindowsUpdater<boolean>('cancel_app_update')
+}
+
 export function useWindowsUpdate() {
-  return { progress, installing, percent, stageLabel, check: nativeCheckUpdate, install: installNativeUpdate }
+  return { progress, installing, percent, stageLabel, canCancel, check: nativeCheckUpdate, install: installNativeUpdate, cancel: cancelNativeUpdate }
 }

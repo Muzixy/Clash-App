@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api, errorMessage } from '@/services/api'
 import { formatBytes } from '@/services/format'
 import { runtime } from '@/services/runtime'
@@ -12,6 +12,8 @@ import { openExternalUrl } from '@/services/external-links'
 // 全局单例：启动检查与设置页“立即更新”共用同一个弹窗与安装状态。
 const modalOpen = ref(false)
 const actionError = ref('')
+// 已点击“取消”，等待 Rust/Kotlin 侧结束下载并回到空闲状态。
+const cancelling = ref(false)
 // Windows 更新信息独立保存：Core 的 /api/app/update-info 属于内核版本通道，
 // 不能覆盖 Tauri 更新器的 App 版本、最新版本号与更新日志（否则弹窗显示 v0.1.0-dev.15 → v--）。
 const windowsInfo = ref<AppUpdateInfo>({})
@@ -67,6 +69,13 @@ export function useAppUpdateFlow() {
     if (!isWindows.value && appInstall.status.value.stage === 'error') return appInstall.status.value.error || appInstall.reason.value || '更新失败'
     return ''
   })
+  // 仅 Windows 桌面壳与 Android 壳支持中途取消下载；fnOS/Docker 的应用中心安装任务无法由界面中止。
+  const canCancel = computed(() => {
+    if (isWindows.value) return windowsUpdate.canCancel.value
+    if (isAndroid.value) return apkUpdate.canCancel.value
+    return false
+  })
+  watch(installing, (value) => { if (!value) cancelling.value = false })
 
   function applyWindowsUpdateResult(result: AppUpdateInfo) {
     windowsInfo.value = result
@@ -94,6 +103,19 @@ export function useAppUpdateFlow() {
     if (installing.value) return
     modalOpen.value = false
     actionError.value = ''
+  }
+
+  async function cancelUpdate() {
+    if (!installing.value || !canCancel.value || cancelling.value) return
+    cancelling.value = true
+    actionError.value = ''
+    try {
+      if (isWindows.value) await windowsUpdate.cancel()
+      else if (isAndroid.value) await apkUpdate.cancel()
+    } catch (cause) {
+      cancelling.value = false
+      actionError.value = errorMessage(cause)
+    }
   }
 
   async function confirmUpdate() {
@@ -168,6 +190,7 @@ export function useAppUpdateFlow() {
 
   return {
     open: modalOpen, info, latestVersion, currentVersion, installing, percent, stageLabel, detail,
-    errorText, isWindows, isAndroid, applyWindowsUpdateResult, openUpdateModal, closeUpdateModal, confirmUpdate, checkOnStartup,
+    errorText, isWindows, isAndroid, canCancel, cancelling, applyWindowsUpdateResult, openUpdateModal, closeUpdateModal,
+    confirmUpdate, cancelUpdate, checkOnStartup,
   }
 }

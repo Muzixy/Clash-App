@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), installApk: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  api: vi.fn(),
+  installApk: vi.fn(),
+  cancelApk: vi.fn(),
+  apkInstalling: { value: false },
+  apkCanCancel: { value: false },
+}))
 
 vi.mock('@/services/api', () => ({
   api: mocks.api,
@@ -10,12 +16,14 @@ vi.mock('@/services/api', () => ({
 vi.mock('@/composables/useApkUpdate', () => ({
   useApkUpdate: () => ({
     progress: { value: { stage: 'idle' } },
-    installing: { value: false },
+    installing: mocks.apkInstalling,
     percent: { value: -1 },
     stageLabel: { value: '' },
     detail: { value: '' },
     errorText: { value: '' },
+    canCancel: mocks.apkCanCancel,
     install: mocks.installApk,
+    cancel: mocks.cancelApk,
   }),
 }))
 
@@ -31,6 +39,9 @@ describe('android in-app update flow', () => {
     vi.resetModules()
     mocks.api.mockReset()
     mocks.installApk.mockReset().mockResolvedValue(undefined)
+    mocks.cancelApk.mockReset().mockResolvedValue(undefined)
+    mocks.apkInstalling.value = false
+    mocks.apkCanCancel.value = false
   })
 
   it('fetches release info on demand before starting the apk download', async () => {
@@ -68,5 +79,28 @@ describe('android in-app update flow', () => {
     await Promise.resolve()
     expect(mocks.api).toHaveBeenCalledWith('/api/app/check-update', expect.anything())
     expect(flow.latestVersion.value).toBe('0.1.13')
+  })
+
+  it('forwards cancel to apk updater only while the download can be cancelled', async () => {
+    const { runtime } = await import('@/services/runtime')
+    runtime.value = {
+      platform: 'android',
+      version: '0.1.12',
+      capabilities: { appIcons: false, appUpdates: true, hostProxyEnvironment: false, nativeFolderAuthorization: false, externalCore: false, tun: true, bypassRouter: false, installedApps: false, foreground: false, autoStart: false, deepLink: false, proxyAuth: false, uiLanguage: false },
+    }
+    const { useAppUpdateFlow } = await import('./useAppUpdateFlow')
+    let flow = useAppUpdateFlow()
+
+    // 空闲时取消按钮不显示，也不能被触发。
+    expect(flow.canCancel.value).toBe(false)
+    await flow.cancelUpdate()
+    expect(mocks.cancelApk).not.toHaveBeenCalled()
+
+    mocks.apkInstalling.value = true
+    mocks.apkCanCancel.value = true
+    flow = useAppUpdateFlow()
+    expect(flow.canCancel.value).toBe(true)
+    await flow.cancelUpdate()
+    expect(mocks.cancelApk).toHaveBeenCalledTimes(1)
   })
 })

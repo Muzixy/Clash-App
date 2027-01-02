@@ -435,6 +435,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun startApkUpdate(url: String) = apkUpdateManager.start(url)
 
+        /** A-U2：应用内更新。取消正在进行的 APK 下载。 */
+        @JavascriptInterface
+        fun cancelApkUpdate() = apkUpdateManager.cancel()
+
         /** A-U2：前端轮询兜底，返回最近一次 APK 更新状态快照。 */
         @JavascriptInterface
         fun consumeApkUpdateState(): String = apkUpdateManager.stateJson()

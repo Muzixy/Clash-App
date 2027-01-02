@@ -27,7 +27,16 @@ class ApkUpdateManager(
     private val context: Context,
     private val notify: (String) -> Unit,
 ) {
-    @Volatile private var active = false
+    /** 一次下载任务的可取消句柄：取消后旧线程不会再发布任何状态。 */
+    private class Run {
+        @Volatile var cancelled = false
+        @Volatile var connection: HttpURLConnection? = null
+        @Volatile var thread: Thread? = null
+    }
+
+    private class CancelledException : Exception()
+
+    @Volatile private var current: Run? = null
     @Volatile private var lastState: JSONObject? = null
     @Volatile private var lastTarget: File? = null
 
@@ -41,31 +50,50 @@ class ApkUpdateManager(
             publish(state("error", error = "仅支持 https 下载地址"))
             return
         }
-        if (active) {
+        if (current != null) {
             publish(currentState())
             return
         }
-        active = true
+        val run = Run()
+        current = run
         publish(state("downloading", downloaded = 0, total = null, percent = 0))
-        Thread({ download(clean) }, "clash-apk-update").start()
+        val thread = Thread({ download(clean, run) }, "clash-apk-update")
+        run.thread = thread
+        thread.start()
+    }
+
+    /** 用户取消下载：立即关掉连接并发布 idle；下载线程随后清理残留文件，不再广播旧状态。 */
+    @Synchronized
+    fun cancel() {
+        val run = current ?: return
+        run.cancelled = true
+        current = null
+        lastTarget?.delete()
+        publishLocked(state("idle"))
+        run.connection?.disconnect()
+        run.thread?.interrupt()
     }
 
     /** 供前端轮询的最近一次状态快照（JSON 字符串，无状态时为空串）。 */
     fun stateJson(): String = lastState?.toString() ?: ""
 
-    private fun download(url: String) {
+    private fun download(url: String, run: Run) {
+        var target: File? = null
         try {
             val dir = File(context.filesDir, "apk-update").apply { mkdirs() }
-            val target = File(dir, "clash-update.apk")
-            lastTarget = target
-            if (!target.delete() && target.exists()) throw IOException("无法清理旧的更新包")
+            val file = File(dir, "clash-update.apk")
+            target = file
+            lastTarget = file
+            if (!file.delete() && file.exists()) throw IOException("无法清理旧的更新包")
 
             val connection = URL(url).openConnection() as HttpURLConnection
+            run.connection = connection
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
             connection.instanceFollowRedirects = true
             try {
                 connection.connect()
+                ensureActive(run)
                 if (connection.responseCode !in 200..299) {
                     throw IOException("下载失败：HTTP ${connection.responseCode}")
                 }
@@ -74,41 +102,52 @@ class ApkUpdateManager(
                 var downloaded = 0L
                 var lastPercent = -1
                 connection.inputStream.use { input ->
-                    FileOutputStream(target).use { output ->
+                    FileOutputStream(file).use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
+                            ensureActive(run)
                             output.write(buffer, 0, count)
                             digest.update(buffer, 0, count)
                             downloaded += count
                             val percent = if (total > 0) ((downloaded * 100) / total).toInt() else -1
                             if (percent >= 0 && percent != lastPercent) {
                                 lastPercent = percent
-                                publish(state("downloading", downloaded, total, percent))
+                                publishRun(run, state("downloading", downloaded, total, percent))
                             }
                         }
                     }
                 }
+                ensureActive(run)
                 val localSha = digest.digest().joinToString("") { "%02x".format(it) }
-                publish(state("verifying", downloaded, total, 100))
+                publishRun(run, state("verifying", downloaded, total, 100))
                 val sidecar = fetchSidecarSha256(url)
+                ensureActive(run)
                 if (sidecar != null && !sidecar.equals(localSha, ignoreCase = true)) {
-                    target.delete()
+                    file.delete()
                     throw IOException("SHA-256 校验失败，已删除下载的更新包")
                 }
-                publish(state("installing", downloaded, total, 100))
-                install(target)
-                publish(state("success", downloaded, total, 100))
+                publishRun(run, state("installing", downloaded, total, 100))
+                ensureActive(run)
+                install(file)
+                publishRun(run, state("success", downloaded, total, 100))
             } finally {
                 connection.disconnect()
             }
         } catch (error: Exception) {
-            lastTarget?.delete()
-            publish(state("error", error = error.message ?: "更新下载失败"))
+            target?.delete()
+            if (error !is CancelledException && !run.cancelled) {
+                publishRun(run, state("error", error = error.message ?: "更新下载失败"))
+            }
         } finally {
-            active = false
+            run.connection = null
+            if (current === run) current = null
         }
+    }
+
+    private fun ensureActive(run: Run) {
+        if (run.cancelled) throw CancelledException()
     }
 
     /** GitHub Release 通常随包提供 `${asset}.sha256` sidecar；缺失时跳过校验（安装器仍会校验签名）。 */
@@ -154,7 +193,17 @@ class ApkUpdateManager(
     private fun currentState(): JSONObject =
         lastState ?: state("idle")
 
-    private fun publish(value: JSONObject) {
+    @Synchronized
+    private fun publish(value: JSONObject) = publishLocked(value)
+
+    /** 下载线程发布状态：与 [cancel] 共用同一把锁，取消之后旧线程的状态一律丢弃。 */
+    @Synchronized
+    private fun publishRun(run: Run, value: JSONObject) {
+        if (run.cancelled) return
+        publishLocked(value)
+    }
+
+    private fun publishLocked(value: JSONObject) {
         lastState = value
         notify(value.toString())
     }

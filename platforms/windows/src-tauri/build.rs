@@ -9,6 +9,7 @@ fn main() {
         "get_app_version",
         "check_app_update",
         "install_app_update",
+        "cancel_app_update",
         "get_update_progress",
         "get_autostart_enabled",
         "set_autostart_enabled",

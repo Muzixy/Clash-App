@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import {
   ANDROID_APK_UPDATE_EVENT,
+  cancelAndroidApkUpdate,
   consumeAndroidApkUpdateState,
   isAndroidApkUpdateSupported,
   startAndroidApkUpdate,
@@ -35,12 +36,16 @@ const detail = computed(() => {
   return total ? `${formatBytes(progress.value.downloaded)} / ${formatBytes(total)}` : `${formatBytes(progress.value.downloaded)}`
 })
 const errorText = computed(() => (progress.value.stage === 'error' ? progress.value.error || '更新失败' : ''))
+// 仅下载/校验阶段可取消；进入 installing 后系统安装器已拉起，取消没有意义。
+const canCancel = computed(() => installing.value && ['downloading', 'verifying'].includes(String(progress.value.stage || '')))
 
 function applyState(value: AndroidApkUpdateState) {
   if (!value || typeof value !== 'object' || !value.stage) return
   progress.value = value
-  if (value.stage === 'error') installing.value = false
-  if (value.stage === 'success') installing.value = false
+  if (value.stage === 'error' || value.stage === 'success' || value.stage === 'idle') {
+    installing.value = false
+    stopPolling()
+  }
 }
 
 function handleEvent(event: Event) {
@@ -88,6 +93,12 @@ export async function installAndroidApkUpdate(url: string | undefined): Promise<
   }
 }
 
+/** 取消正在下载的更新包；原生侧会中断连接并推送 idle 状态，这里只负责转发请求。 */
+export async function cancelAndroidApkDownload(): Promise<void> {
+  if (!installing.value) return
+  if (!cancelAndroidApkUpdate()) throw new Error('当前版本不支持取消更新')
+}
+
 export function useApkUpdate() {
-  return { progress, installing, percent, stageLabel, detail, errorText, install: installAndroidApkUpdate }
+  return { progress, installing, percent, stageLabel, detail, errorText, canCancel, install: installAndroidApkUpdate, cancel: cancelAndroidApkDownload }
 }

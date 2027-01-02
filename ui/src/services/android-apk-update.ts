@@ -17,6 +17,7 @@ export const ANDROID_APK_UPDATE_EVENT = 'clash-apk-update'
 
 type AndroidApkBridge = {
   startApkUpdate?: (url: string) => void
+  cancelApkUpdate?: () => void
   consumeApkUpdateState?: () => string
 }
 
@@ -35,6 +36,14 @@ export function startAndroidApkUpdate(url: string): void {
   const bridge = androidApkBridge()
   if (!bridge?.startApkUpdate) throw new Error('Android 更新通道尚未就绪')
   bridge.startApkUpdate(url)
+}
+
+/** 取消正在进行的 APK 下载；旧版壳未实现该桥接方法时返回 false。 */
+export function cancelAndroidApkUpdate(): boolean {
+  const bridge = androidApkBridge()
+  if (!bridge?.cancelApkUpdate) return false
+  bridge.cancelApkUpdate()
+  return true
 }
 
 export function consumeAndroidApkUpdateState(): AndroidApkUpdateState | null {

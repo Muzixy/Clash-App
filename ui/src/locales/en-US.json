@@ -2415,5 +2415,7 @@
   "未授权": "Not granted",
   "配置导入使用系统文件选择器（SAF）；订阅配置页提供入口。": "Config import uses the system file picker (SAF); the entry is on the profiles page.",
   "收起侧栏": "Collapse sidebar",
-  "展开侧栏": "Expand sidebar"
+  "展开侧栏": "Expand sidebar",
+  "正在取消…": "Cancelling…",
+  "当前版本不支持取消更新": "Cancelling updates is not supported in this version"
 }

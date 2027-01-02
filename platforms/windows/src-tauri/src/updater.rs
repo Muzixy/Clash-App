@@ -17,6 +17,11 @@ use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 const CHECK_CACHE_TTL: Duration = Duration::from_secs(60);
 const RELEASE_REPO_URL: &str = "https://github.com/Muzixy/Clash-App/releases/latest";
 
+/// 安装流程是否正在进行；`install_app_update` 进入时置位，结束时复位。
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+/// 前端点击“取消”后置位：下载阶段会中止下载并回到 idle，进入安装阶段后不再响应。
+static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
+
 struct CachedCheck {
     update: Option<Update>,
     result: serde_json::Value,
@@ -140,20 +145,46 @@ pub async fn check_app_update(
     }
 }
 
+/// 返回值：`Ok(true)` 已开始安装（Windows 上进程随后退出），`Ok(false)` 用户取消了下载。
 #[tauri::command]
-pub async fn install_app_update(app: AppHandle) -> Result<(), String> {
-    static INSTALLING: AtomicBool = AtomicBool::new(false);
+pub async fn install_app_update(app: AppHandle) -> Result<bool, String> {
     if INSTALLING.swap(true, Ordering::SeqCst) {
         return Err("更新正在进行中，请稍候".to_string());
     }
-    let outcome = run_install(app.clone()).await;
-    if outcome.is_err() {
-        INSTALLING.store(false, Ordering::SeqCst);
-    }
+    CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+    let outcome = run_install(app).await;
+    INSTALLING.store(false, Ordering::SeqCst);
+    CANCEL_REQUESTED.store(false, Ordering::SeqCst);
     outcome
 }
 
-async fn run_install(app: AppHandle) -> Result<(), String> {
+/// 取消正在进行的更新：仅在下载阶段生效，返回是否成功向进行中的任务发出取消请求。
+#[tauri::command]
+pub fn cancel_app_update() -> bool {
+    if !INSTALLING.load(Ordering::SeqCst) {
+        return false;
+    }
+    CANCEL_REQUESTED.store(true, Ordering::SeqCst);
+    true
+}
+
+/// 轮询取消标记；配合 `tokio::select!` 在取消时丢弃下载 future 以中止 HTTP 流。
+async fn wait_for_cancel() {
+    loop {
+        if CANCEL_REQUESTED.load(Ordering::SeqCst) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+}
+
+enum DownloadOutcome {
+    Bytes(Vec<u8>),
+    Cancelled,
+    Failed(String),
+}
+
+async fn run_install(app: AppHandle) -> Result<bool, String> {
     // 复用最近一次检查得到的 Update，避免点击“立即更新”时重复执行耗时的联网检查。
     let update = match cached_update() {
         Some(update) => update,
@@ -181,8 +212,10 @@ async fn run_install(app: AppHandle) -> Result<(), String> {
     let downloaded_bytes = Arc::new(AtomicU64::new(0));
     let chunk_bytes = downloaded_bytes.clone();
     let finish_bytes = downloaded_bytes.clone();
-    let result = update
-        .download_and_install(
+    // 拆成 download + install，是为了能在下载阶段响应取消：
+    // select! 命中取消分支时会丢弃 download future，HTTP 流被关闭、已下载缓冲被释放。
+    let outcome = {
+        let download = update.download(
             move |chunk, total| {
                 let downloaded = chunk_bytes.fetch_add(chunk as u64, Ordering::Relaxed) + chunk as u64;
                 let percent = total
@@ -205,9 +238,43 @@ async fn run_install(app: AppHandle) -> Result<(), String> {
                     "percent": 100
                 }));
             },
-        )
-        .await;
-    match result {
+        );
+        tokio::pin!(download);
+        tokio::select! {
+            result = &mut download => match result {
+                Ok(bytes) => DownloadOutcome::Bytes(bytes),
+                Err(error) => DownloadOutcome::Failed(format!("下载或安装更新失败：{error}")),
+            },
+            _ = wait_for_cancel() => DownloadOutcome::Cancelled,
+        }
+    };
+    let bytes = match outcome {
+        DownloadOutcome::Bytes(bytes) => bytes,
+        DownloadOutcome::Cancelled => {
+            set_progress(serde_json::json!({ "stage": "idle" }));
+            return Ok(false);
+        }
+        DownloadOutcome::Failed(message) => {
+            set_progress(serde_json::json!({
+                "stage": "error",
+                "version": version,
+                "error": message
+            }));
+            return Err(message);
+        }
+    };
+    // 下载刚好结束时取消：不再拉起安装器，避免进程退出后用户没法反悔。
+    if CANCEL_REQUESTED.load(Ordering::SeqCst) {
+        set_progress(serde_json::json!({ "stage": "idle" }));
+        return Ok(false);
+    }
+    set_progress(serde_json::json!({
+        "stage": "installing",
+        "version": version,
+        "downloaded": downloaded_bytes.load(Ordering::Relaxed),
+        "percent": 100
+    }));
+    match update.install(&bytes) {
         Ok(()) => {
             set_progress(serde_json::json!({
                 "stage": "installing",
@@ -215,7 +282,7 @@ async fn run_install(app: AppHandle) -> Result<(), String> {
                 "percent": 100
             }));
             app.emit("app-update-installed", ()).map_err(|error| error.to_string())?;
-            // Windows 上 download_and_install 内部已启动安装器并退出当前进程；若平台返回则重启。
+            // Windows 上 install 内部已启动安装器并退出当前进程；若平台返回则重启。
             app.restart();
         }
         Err(error) => {

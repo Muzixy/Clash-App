@@ -6,7 +6,7 @@ import { useAppUpdateFlow } from '@/composables/useAppUpdateFlow'
 
 const {
   open, info, latestVersion, currentVersion, installing, percent, stageLabel, detail, errorText,
-  closeUpdateModal, confirmUpdate,
+  canCancel, cancelling, closeUpdateModal, confirmUpdate, cancelUpdate,
 } = useAppUpdateFlow()
 
 const title = computed(() => `${t('发现新版本')}${latestVersion.value ? ` v${latestVersion.value}` : ''}`)
@@ -36,6 +36,7 @@ const notes = computed(() => (info.value.latest?.body || '').trim())
     </div>
     <div class="actions update-modal-actions">
       <template v-if="installing">
+        <button v-if="canCancel" class="ghost small" :disabled="cancelling" @click="cancelUpdate">{{ cancelling ? t('正在取消…') : t('取消') }}</button>
         <button class="small" disabled>{{ t('更新中…') }}</button>
       </template>
       <template v-else>
