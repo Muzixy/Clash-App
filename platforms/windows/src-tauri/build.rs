@@ -14,6 +14,8 @@ fn main() {
         "get_autostart_enabled",
         "set_autostart_enabled",
         "open_external_url",
+        "get_window_mode",
+        "toggle_window_mode",
     ]);
     let attributes = tauri_build::Attributes::new()
         .windows_attributes(windows)

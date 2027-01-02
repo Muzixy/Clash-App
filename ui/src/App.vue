@@ -2,7 +2,7 @@
 import { t } from '@/services/i18n'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
-import { PanelLeftClose, PanelLeftOpen, RefreshCw } from 'lucide-vue-next'
+import { Monitor, PanelLeftClose, PanelLeftOpen, RefreshCw, Smartphone } from 'lucide-vue-next'
 import NavIcon from '@/components/NavIcon.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import PreflightBanner from '@/components/PreflightBanner.vue'
@@ -23,6 +23,7 @@ import { onAndroidVpnStateChanged } from '@/services/android-vpn'
 import { useAppUpdateNotice } from '@/composables/useAppUpdateNotice'
 import { useAppUpdateFlow } from '@/composables/useAppUpdateFlow'
 import { useFnosTheme } from '@/composables/useFnosTheme'
+import { useWindowMode } from '@/composables/useWindowMode'
 import { api, APP_PREFIX } from '@/services/api'
 import { initDeepLinkListener } from '@/services/deep-link'
 import { isBrowserHistoryShortcut } from '@/services/navigation'
@@ -101,6 +102,13 @@ watch(current, () => {
 const activePage = computed(() => pages.find(item => item.name === current.value) || pages[0]!)
 watch([activePage, appDisplayName], () => setDocumentTitle(t(activePage.value.label)), { immediate: true })
 const { footer, health, refresh } = useCoreHealth()
+const {
+  supported: windowModeSupported,
+  compact: windowModeCompact,
+  busy: windowModeBusy,
+  label: windowModeLabel,
+  toggleWindowMode,
+} = useWindowMode()
 const hideEmbeddedStoppedPreflight = computed(() => runtime.value.platform === 'android' && health.value?.bootstrap?.mode === 'embedded' && health.value.bootstrap.state === 'stopped')
 const { available: appUpdateAvailable } = useAppUpdateNotice()
 const { checkOnStartup: checkAppUpdateOnStartup } = useAppUpdateFlow()
@@ -272,6 +280,9 @@ onBeforeUnmount(() => {
         <span class="nav-icon" aria-hidden="true"><NavIcon :name="page.name" /></span><span class="nav-label">{{ t(page.label) }}</span>
       </a>
     </nav>
+    <button v-if="windowModeSupported" type="button" class="sidebar-window-mode" :disabled="windowModeBusy" :title="windowModeLabel" :aria-label="windowModeLabel" @click="toggleWindowMode">
+      <span class="sidebar-window-mode-icon" aria-hidden="true"><Monitor v-if="windowModeCompact" :size="18" :stroke-width="1.8" /><Smartphone v-else :size="18" :stroke-width="1.8" /></span>
+    </button>
     <div class="sidebar-footer" :title="`${t(footer.state)} ${t(footer.version)}`">
       <div class="core-dot" :class="footer.className" />
       <div><strong>{{ t(footer.state) }}</strong><small>{{ t(footer.version) }}</small></div>
@@ -310,6 +321,9 @@ onBeforeUnmount(() => {
       <a v-for="page in mobileMorePages" :key="page.name" :href="`#${page.name}`" class="mobile-more-item" :class="{ active: current === page.name }" :aria-current="current === page.name ? 'page' : undefined" @click="navigate(page.name, $event)">
         <span class="nav-icon" aria-hidden="true"><NavIcon :name="page.name" /></span><span>{{ t(page.label) }}</span>
       </a>
+      <button v-if="windowModeSupported" type="button" class="mobile-more-item mobile-more-window-mode" :disabled="windowModeBusy" :title="windowModeLabel" @click="toggleWindowMode(); moreOpen = false">
+        <span class="nav-icon" aria-hidden="true"><Monitor v-if="windowModeCompact" :size="18" :stroke-width="1.8" /><Smartphone v-else :size="18" :stroke-width="1.8" /></span><span>{{ windowModeLabel }}</span>
+      </button>
     </div>
   </div>
   <nav class="mobile-tabbar" :aria-label="t('主导航')">

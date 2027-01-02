@@ -21,6 +21,8 @@
     "allow-get-update-progress",
     "allow-get-autostart-enabled",
     "allow-set-autostart-enabled",
-    "allow-open-external-url"
+    "allow-open-external-url",
+    "allow-get-window-mode",
+    "allow-toggle-window-mode"
   ]
 }

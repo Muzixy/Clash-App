@@ -304,9 +304,9 @@ button, input, textarea, .app-select { font-size: var(--text-base); }
 
 /* --- shell: sidebar ------------------------------------------------------ */
 #app {
-  /* Desktop sidebar is 60% of its former 204px width; collapsed rail is
+  /* Desktop sidebar is 150px; collapsed rail is
      bleed + icon + bleed (8 + 8 + 18 + 8 + 8 = 50px) so icons never move. */
-  --sidebar-width: 122px;
+  --sidebar-width: 150px;
   --sidebar-rail-width: 51px;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   transition: grid-template-columns 200ms cubic-bezier(.22, 1, .36, 1) 0ms;
@@ -1220,6 +1220,30 @@ html[data-theme="light"] :is(.dashboard-overview-head h2,.dashboard-runtime-head
   .sidebar .sidebar-update-notice { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; margin: 0; gap: 0; font-size: 0; }
   .sidebar .sidebar-update-notice .update-notice-dot { box-shadow: none; }
 
+  /* Window mode toggle: pinned above the connection footer, icon-only in both
+     expanded and collapsed states, aligned to the same 16px icon column. */
+  .sidebar .sidebar-window-mode {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-start;
+    margin-top: auto;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-tile);
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+  .sidebar-window-mode:hover, html[data-theme="light"] .sidebar-window-mode:hover { background: var(--panel2); border-color: var(--line); color: var(--text); }
+  .sidebar-window-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sidebar-window-mode:disabled { opacity: .5; cursor: wait; }
+  .sidebar-window-mode-icon { display: grid; place-items: center; flex: none; width: 18px; height: 18px; }
+  .sidebar.is-collapsed .sidebar-window-mode { justify-content: center; }
+  .sidebar .sidebar-footer { margin-top: 6px; }
+
   /* In the rail the footer shrinks to the status dot, centered under the icons. */
   .sidebar.is-collapsed .sidebar-footer { justify-content: center; height: 34px; padding: 8px; border: 0; background: transparent; box-shadow: none; }
 
@@ -1273,4 +1297,8 @@ html[data-theme="light"] :is(.dashboard-overview-head h2,.dashboard-runtime-head
   .sidebar.is-collapsed .nav-group-title {
     transition: none;
   }
+}
+
+@media (max-width: 768px) {
+  .mobile-more-window-mode { grid-column: 1 / -1; }
 }

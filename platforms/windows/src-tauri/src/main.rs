@@ -9,6 +9,7 @@ mod sidecars;
 mod stale_cleanup;
 mod tray;
 mod updater;
+mod window_mode;
 
 use std::time::Duration;
 
@@ -45,7 +46,9 @@ fn main() {
             updater::get_update_progress,
             autostart::get_autostart_enabled,
             autostart::set_autostart_enabled,
-            external_links::open_external_url
+            external_links::open_external_url,
+            window_mode::get_window_mode,
+            window_mode::toggle_window_mode
         ])
         .setup(|app| {
             // Clear orphan sidecars left by an unclean previous exit so the
@@ -69,6 +72,9 @@ fn main() {
 
             // 深链监听在 WebView 加载前注册；冷启动 URL 由前端挂载后主动补拉 get_current。
             deep_link::setup(app);
+
+            // 上次退出时若处于精简模式，在窗口显示前恢复 390x600，避免尺寸闪烁。
+            window_mode::restore_on_launch(app.handle());
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
