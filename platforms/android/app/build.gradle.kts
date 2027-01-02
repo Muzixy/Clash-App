@@ -12,9 +12,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.13"
+        versionName = "0.1.14"
         // 与 Clash-App/VERSION 同步；发布流水线从根目录 VERSION 注入。
-        buildConfigField("String", "CORE_VERSION", "\"0.1.13\"")
+        buildConfigField("String", "CORE_VERSION", "\"0.1.14\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
